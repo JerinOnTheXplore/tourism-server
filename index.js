@@ -109,6 +109,35 @@ app.get("/api/packages/:id", async (req, res) => {
       }
     });
 
+    // Get single guide by ID
+app.get("/api/guides/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const { ObjectId } = require("mongodb");
+    const result = await guidesCollection.findOne({ _id: new ObjectId(id) });
+
+    if (!result) {
+      return res.status(404).send({ message: "Guide not found" });
+    }
+
+    res.send(result);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch guide", error: err.message });
+  }
+});
+
+// Get stories by guide email (if they are authors)
+app.get("/api/stories/by-guide", async (req, res) => {
+  try {
+    const email = req.query.email;
+    const result = await storiesCollection.find({ guideEmail: email }).toArray();
+    res.send(result);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch guide stories", error: err.message });
+  }
+});
+
+
     app.get("/api/bookings", async (req, res) => {
   try {
     const email = req.query.email;
