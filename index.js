@@ -37,6 +37,7 @@ async function run() {
     const db = client.db(process.env.DB_NAME);
     const packagesCollection = db.collection("packages");
     const guidesCollection = db.collection("tourGuides");
+    const bookingsCollection = db.collection("bookings");
     
     // Route for random 3 packages
     app.get("/api/packages", async (req, res) => {
@@ -48,6 +49,24 @@ async function run() {
       }
     });
 
+    // Get package by ID
+app.get("/api/packages/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const { ObjectId } = require('mongodb');
+    const result = await packagesCollection.findOne({ _id: new ObjectId(id) });
+
+    if (!result) {
+      return res.status(404).send({ message: "Package not found" });
+    }
+
+    res.send(result);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch package", error: err.message });
+  }
+});
+
+
     // Route for random 6 tour guides
     app.get("/api/guides", async (req, res) => {
       try {
@@ -57,6 +76,29 @@ async function run() {
         res.status(500).send({ message: "Failed to fetch guides", error: err.message });
       }
     });
+
+    app.get("/api/bookings", async (req, res) => {
+  try {
+    const email = req.query.email;
+    const result = await bookingsCollection.find({ touristEmail: email }).toArray();
+    res.send(result);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch bookings", error: err.message });
+  }
+});
+
+    // Create a new booking
+app.post("/api/bookings", async (req, res) => {
+  try {
+    const booking = req.body;
+    booking.status = "pending"; 
+
+    const result = await bookingsCollection.insertOne(booking);
+    res.send({ success: true, message: "Booking successful", data: result });
+  } catch (err) {
+    res.status(500).send({ success: false, message: "Booking failed", error: err.message });
+  }
+});
 
 
 
