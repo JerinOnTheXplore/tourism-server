@@ -38,6 +38,38 @@ async function run() {
     const packagesCollection = db.collection("packages");
     const guidesCollection = db.collection("tourGuides");
     const bookingsCollection = db.collection("bookings");
+    const storiesCollection = db.collection("stories");
+
+    // Get 4 random stories
+app.get("/api/stories", async (req, res) => {
+  try {
+    const result = await storiesCollection.aggregate([{ $sample: { size: 4 } }]).toArray();
+    res.send(result);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch stories", error: err.message });
+  }
+});
+
+  app.get("/api/stories/all", async (req, res) => {
+      try {
+        const result = await storiesCollection.find().toArray();
+        res.send(result);
+      } catch (err) {
+        res.status(500).send({ message: "Failed to fetch all stories", error: err.message });
+      }
+    });
+
+   // POST route to add stories manually 
+    app.post("/api/stories", async (req, res) => {
+      try {
+        const newStory = req.body;
+        const result = await storiesCollection.insertOne(newStory);
+        res.send({ success: true, message: "Story added", data: result });
+      } catch (err) {
+        res.status(500).send({ success: false, message: "Failed to add story", error: err.message });
+      }
+    });
+
     
     // Route for random 3 packages
     app.get("/api/packages", async (req, res) => {
@@ -87,6 +119,8 @@ app.get("/api/packages/:id", async (req, res) => {
   }
 });
 
+   
+
     // Create a new booking
 app.post("/api/bookings", async (req, res) => {
   try {
@@ -99,6 +133,7 @@ app.post("/api/bookings", async (req, res) => {
     res.status(500).send({ success: false, message: "Booking failed", error: err.message });
   }
 });
+
 
 
 
