@@ -39,6 +39,59 @@ async function run() {
     const guidesCollection = db.collection("tourGuides");
     const bookingsCollection = db.collection("bookings");
     const storiesCollection = db.collection("stories");
+    const usersCollection = db.collection("users");
+
+  
+  app.get("/api/users/role/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+    const user = await usersCollection.findOne({ email });
+
+    if (user?.role) {
+      res.send({ role: user.role });
+    } else {
+      res.status(404).send({ message: "User not found or role not set" });
+    }
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch role", error: err.message });
+  }
+});
+
+// Save user if not exists
+app.post("/api/users", async (req, res) => {
+  const user = req.body;
+  const existing = await usersCollection.findOne({ email: user.email });
+
+  if (existing) {
+    return res.send({ message: "User already exists" });
+  }
+
+  user.role = "tourist"; // Default role
+  const result = await usersCollection.insertOne(user);
+  res.send(result);
+});
+
+  // PATCH user info by email
+app.patch("/api/users/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+    const updates = req.body;
+
+    const result = await usersCollection.updateOne(
+      { email: email },
+      { $set: updates }
+    );
+
+    if (result.modifiedCount > 0) {
+      res.send({ success: true, message: "Profile updated" });
+    } else {
+      res.send({ success: false, message: "No changes made" });
+    }
+  } catch (err) {
+    res.status(500).send({ message: "Failed to update", error: err.message });
+  }
+});
+
 
     // Get 4 random stories
 app.get("/api/stories", async (req, res) => {
