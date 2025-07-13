@@ -114,14 +114,17 @@ app.get("/api/stories", async (req, res) => {
 
    // POST route to add stories manually 
     app.post("/api/stories", async (req, res) => {
-      try {
-        const newStory = req.body;
-        const result = await storiesCollection.insertOne(newStory);
-        res.send({ success: true, message: "Story added", data: result });
-      } catch (err) {
-        res.status(500).send({ success: false, message: "Failed to add story", error: err.message });
-      }
-    });
+  try {
+    const newStory = req.body;
+    console.log("New Story Received:", newStory); 
+    const result = await storiesCollection.insertOne(newStory);
+    res.send({ success: true, message: "Story added", data: result });
+  } catch (err) {
+    console.error("Error inserting story:", err); //  Log the error
+    res.status(500).send({ success: false, message: "Failed to add story", error: err.message });
+  }
+});
+
 
     
     // Route for random 3 packages
@@ -178,6 +181,41 @@ app.get("/api/guides/:id", async (req, res) => {
     res.status(500).send({ message: "Failed to fetch guide", error: err.message });
   }
 });
+
+  // Get all assigned tours for a specific tour guide by email
+    app.get("/api/assigned-tours/:guideEmail", async (req, res) => {
+      try {
+        const guideEmail = req.params.guideEmail;
+        const tours = await bookingsCollection.find({ guideEmail }).toArray();
+        res.send(tours);
+      } catch (err) {
+        res.status(500).send({ message: "Failed to fetch assigned tours", error: err.message });
+      }
+    });
+
+    // Update status of a booking (accept/reject)
+app.patch("/api/assigned-tours/:id/status", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const { status } = req.body; // status can be 'accepted' or 'rejected'
+
+    const { ObjectId } = require("mongodb");
+    const result = await bookingsCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { status } }
+    );
+
+    if (result.modifiedCount > 0) {
+      res.send({ success: true, message: "Status updated" });
+    } else {
+      res.status(404).send({ success: false, message: "Booking not found or no changes made" });
+    }
+  } catch (err) {
+    res.status(500).send({ message: "Failed to update status", error: err.message });
+  }
+});
+
+ 
 
 // Get stories by guide email (if they are authors)
 app.get("/api/stories/by-guide", async (req, res) => {
