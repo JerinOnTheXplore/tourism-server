@@ -41,6 +41,8 @@ async function run() {
     const bookingsCollection = db.collection("bookings");
     const storiesCollection = db.collection("stories");
     const usersCollection = db.collection("users");
+    const applicationsCollection = db.collection("guideApplications");
+
 
   
   app.get("/api/users/role/:email", async (req, res) => {
@@ -239,6 +241,23 @@ app.get("/api/stories", async (req, res) => {
     }
   } catch (err) {
     res.status(500).send({ message: "Failed to delete story", error: err.message });
+  }
+});
+
+  // Submit a guide application
+app.post("/api/guide-applications", async (req, res) => {
+  try {
+    const data = req.body;
+    const existing = await applicationsCollection.findOne({ email: data.email });
+
+    if (existing) {
+      return res.status(400).send({ success: false, message: "You already applied!" });
+    }
+
+    const result = await applicationsCollection.insertOne(data);
+    res.send({ success: true, message: "Application submitted", data: result });
+  } catch (err) {
+    res.status(500).send({ success: false, message: "Failed to submit application", error: err.message });
   }
 });
 
