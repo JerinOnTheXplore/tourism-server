@@ -2,7 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const app = express();
 const port = process.env.PORT || 5000;
-const { MongoClient, ServerApiVersion } = require('mongodb');
+
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 require('dotenv').config();
 
 // load environment variables from .env file
@@ -57,6 +58,23 @@ async function run() {
   }
 });
 
+// Get full user data by email
+app.get("/api/users/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+    const user = await usersCollection.findOne({ email });
+
+    if (!user) {
+      return res.status(404).send({ message: "User not found" });
+    }
+
+    res.send(user);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch user", error: err.message });
+  }
+});
+
+
 // Save user if not exists
 app.post("/api/users", async (req, res) => {
   const user = req.body;
@@ -103,6 +121,7 @@ app.get("/api/stories", async (req, res) => {
   }
 });
 
+  
   app.get("/api/stories/all", async (req, res) => {
       try {
         const result = await storiesCollection.find().toArray();
@@ -111,6 +130,33 @@ app.get("/api/stories", async (req, res) => {
         res.status(500).send({ message: "Failed to fetch all stories", error: err.message });
       }
     });
+
+  //Get stories by logged-in user (by email)
+     app.get("/api/stories/user/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+    const stories = await storiesCollection.find({ email }).toArray();
+    res.send(stories);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch user stories", error: err.message });
+  }
+});
+
+  //Get a single story by ID (for update page)
+  app.get("/api/stories/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const story = await storiesCollection.findOne({ _id: new ObjectId(id) });
+
+    if (!story) {
+      return res.status(404).send({ message: "Story not found" });
+    }
+
+    res.send(story);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch story", error: err.message });
+  }
+});
 
    // POST route to add stories manually 
     app.post("/api/stories", async (req, res) => {
@@ -124,7 +170,77 @@ app.get("/api/stories", async (req, res) => {
     res.status(500).send({ success: false, message: "Failed to add story", error: err.message });
   }
 });
+  
+  //Update story title/text (basic info)
+  app.patch("/api/stories/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const updates = req.body;
 
+    const result = await storiesCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: updates }
+    );
+
+    if (result.modifiedCount > 0) {
+      res.send({ success: true, message: "Story updated" });
+    } else {
+      res.send({ success: false, message: "No changes made" });
+    }
+  } catch (err) {
+    res.status(500).send({ message: "Failed to update story", error: err.message });
+  }
+});
+  
+  //Remove a specific image from a story ($pull)
+  app.patch("/api/stories/:id/remove-image", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const { imageUrl } = req.body;
+
+    const result = await storiesCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $pull: { images: imageUrl } }
+    );
+
+    res.send(result);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to remove image", error: err.message });
+  }
+});
+  
+  // Add new image to story ($push)
+  app.patch("/api/stories/:id/add-image", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const { imageUrl } = req.body;
+
+    const result = await storiesCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $push: { images: imageUrl } }
+    );
+
+    res.send(result);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to add image", error: err.message });
+  }
+});
+
+  // Delete a story by ID
+  app.delete("/api/stories/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const result = await storiesCollection.deleteOne({ _id: new ObjectId(id) });
+
+    if (result.deletedCount > 0) {
+      res.send({ success: true, message: "Story deleted" });
+    } else {
+      res.status(404).send({ success: false, message: "Story not found" });
+    }
+  } catch (err) {
+    res.status(500).send({ message: "Failed to delete story", error: err.message });
+  }
+});
 
     
     // Route for random 3 packages
@@ -141,7 +257,7 @@ app.get("/api/stories", async (req, res) => {
 app.get("/api/packages/:id", async (req, res) => {
   try {
     const id = req.params.id;
-    const { ObjectId } = require('mongodb');
+    
     const result = await packagesCollection.findOne({ _id: new ObjectId(id) });
 
     if (!result) {
@@ -169,7 +285,7 @@ app.get("/api/packages/:id", async (req, res) => {
 app.get("/api/guides/:id", async (req, res) => {
   try {
     const id = req.params.id;
-    const { ObjectId } = require("mongodb");
+    
     const result = await guidesCollection.findOne({ _id: new ObjectId(id) });
 
     if (!result) {
@@ -199,7 +315,7 @@ app.patch("/api/assigned-tours/:id/status", async (req, res) => {
     const id = req.params.id;
     const { status } = req.body; // status can be 'accepted' or 'rejected'
 
-    const { ObjectId } = require("mongodb");
+    
     const result = await bookingsCollection.updateOne(
       { _id: new ObjectId(id) },
       { $set: { status } }
@@ -214,6 +330,34 @@ app.patch("/api/assigned-tours/:id/status", async (req, res) => {
     res.status(500).send({ message: "Failed to update status", error: err.message });
   }
 });
+
+// Admin statistics endpoint
+app.get("/api/admin-stats", async (req, res) => {
+  try {
+    const totalPayments = await bookingsCollection
+      .aggregate([
+        { $match: { status: "accepted" } },
+        { $group: { _id: null, total: { $sum: "$price" } } }
+      ])
+      .toArray();
+
+    const totalTourGuides = await usersCollection.countDocuments({ role: "tourGuide" });
+    const totalPackages = await packagesCollection.estimatedDocumentCount();
+    const totalTourists = await usersCollection.countDocuments({ role: "tourist" });
+    const totalStories = await storiesCollection.estimatedDocumentCount();
+
+    res.send({
+      totalPayments: totalPayments[0]?.total || 0,
+      totalTourGuides,
+      totalPackages,
+      totalTourists,
+      totalStories
+    });
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch admin stats", error: err.message });
+  }
+});
+
 
  
 
