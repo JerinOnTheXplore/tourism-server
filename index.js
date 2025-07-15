@@ -331,6 +331,18 @@ app.get("/api/guides/:id", async (req, res) => {
   }
 });
 
+  // Add a new tour package (admin only)
+app.post("/api/packages", async (req, res) => {
+  try {
+    const newPackage = req.body;
+    const result = await packagesCollection.insertOne(newPackage);
+    res.send({ success: true, message: "Package added successfully", data: result });
+  } catch (err) {
+    res.status(500).send({ success: false, message: "Failed to add package", error: err.message });
+  }
+});
+
+
 // Get a guide by email
 app.get("/api/guides/email/:email", async (req, res) => {
   try {
