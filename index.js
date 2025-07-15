@@ -5,6 +5,9 @@ const port = process.env.PORT || 5000;
 
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 require('dotenv').config();
+const Stripe = require('stripe');
+const stripe = Stripe(process.env.STRIPE_SECRET_KEY); // set in your .env
+
 
 // load environment variables from .env file
 
@@ -141,6 +144,17 @@ app.get("/api/stories", async (req, res) => {
     res.send(stories);
   } catch (err) {
     res.status(500).send({ message: "Failed to fetch user stories", error: err.message });
+  }
+});
+
+  // Get stories by guide email (if they are authors)
+app.get("/api/stories/by-guide", async (req, res) => {
+  try {
+    const email = req.query.email;
+    const result = await storiesCollection.find({ guideEmail: email }).toArray();
+    res.send(result);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch guide stories", error: err.message });
   }
 });
 
@@ -304,18 +318,35 @@ app.get("/api/packages/:id", async (req, res) => {
 app.get("/api/guides/:id", async (req, res) => {
   try {
     const id = req.params.id;
-    
-    const result = await guidesCollection.findOne({ _id: new ObjectId(id) });
 
-    if (!result) {
+    const guide = await guidesCollection.findOne({ _id: new ObjectId(id) }); 
+
+    if (!guide) {
       return res.status(404).send({ message: "Guide not found" });
     }
 
-    res.send(result);
+    res.send(guide);
   } catch (err) {
     res.status(500).send({ message: "Failed to fetch guide", error: err.message });
   }
 });
+
+// Get a guide by email
+app.get("/api/guides/email/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+    const guide = await guidesCollection.findOne({ email });
+
+    if (!guide) {
+      return res.status(404).send({ message: "Guide not found" });
+    }
+
+    res.send(guide);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch guide", error: err.message });
+  }
+});
+
 
   // Get all assigned tours for a specific tour guide by email
     app.get("/api/assigned-tours/:guideEmail", async (req, res) => {
@@ -377,20 +408,27 @@ app.get("/api/admin-stats", async (req, res) => {
   }
 });
 
-
- 
-
-// Get stories by guide email (if they are authors)
-app.get("/api/stories/by-guide", async (req, res) => {
+   app.post('/api/create-payment-intent', async (req, res) => {
   try {
-    const email = req.query.email;
-    const result = await storiesCollection.find({ guideEmail: email }).toArray();
-    res.send(result);
-  } catch (err) {
-    res.status(500).send({ message: "Failed to fetch guide stories", error: err.message });
+    const { price } = req.body; // amount in USD (or your currency)
+
+    // Stripe expects amount in cents (for USD)
+    const amount = Math.round(price * 100);
+
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount,
+      currency: 'usd',
+      payment_method_types: ['card'],
+    });
+
+    res.send({
+      clientSecret: paymentIntent.client_secret,
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(500).send({ error: error.message });
   }
 });
-
 
     app.get("/api/bookings", async (req, res) => {
   try {
@@ -402,7 +440,19 @@ app.get("/api/stories/by-guide", async (req, res) => {
   }
 });
 
-   
+  app.get("/api/bookings/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const booking = await bookingsCollection.findOne({ _id: new ObjectId(id) });
+    if (!booking) {
+      return res.status(404).send({ message: "Booking not found" });
+    }
+    res.send(booking);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch booking", error: err.message });
+  }
+});
+
 
     // Create a new booking
 app.post("/api/bookings", async (req, res) => {
@@ -417,7 +467,42 @@ app.post("/api/bookings", async (req, res) => {
   }
 });
 
+// PATCH booking payment update - mark status "in review" and save payment details
+app.patch("/api/bookings/:id/pay", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const { paymentId } = req.body; // Stripe payment ID
 
+    const result = await bookingsCollection.updateOne(
+      { _id: new ObjectId(id), status: "pending" },
+      { $set: { status: "in review", paymentId } }
+    );
+
+    if (result.modifiedCount > 0) {
+      res.send({ success: true, message: "Payment recorded and status updated" });
+    } else {
+      res.status(400).send({ success: false, message: "Booking not found or already paid" });
+    }
+  } catch (err) {
+    res.status(500).send({ message: "Failed to update payment", error: err.message });
+  }
+});
+
+  // DELETE a booking by ID
+app.delete("/api/bookings/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const result = await bookingsCollection.deleteOne({ _id: new ObjectId(id) });
+
+    if (result.deletedCount > 0) {
+      res.send({ success: true, message: "Booking deleted" });
+    } else {
+      res.status(404).send({ success: false, message: "Booking not found" });
+    }
+  } catch (err) {
+    res.status(500).send({ message: "Failed to delete booking", error: err.message });
+  }
+});
 
 
     // Send a ping to confirm a successful connection
