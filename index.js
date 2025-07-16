@@ -63,6 +63,34 @@ async function run() {
   }
 });
 
+  // Get all users with optional search (by name/email) and filter (by role)
+app.get("/api/users", async (req, res) => {
+  try {
+    const { search, role } = req.query;
+
+    const filter = {};
+
+    // Search by name or email (case-insensitive)
+    if (search) {
+      filter.$or = [
+        { displayName: { $regex: search, $options: "i" } },
+        { email: { $regex: search, $options: "i" } },
+      ];
+    }
+
+    // Filter by role (tourist, tourGuide, admin)
+    if (role && role !== "all") {
+      filter.role = role;
+    }
+
+    const users = await usersCollection.find(filter).toArray();
+    res.send(users);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch users", error: err.message });
+  }
+});
+
+
 // Get full user data by email
 app.get("/api/users/:email", async (req, res) => {
   try {
@@ -79,6 +107,17 @@ app.get("/api/users/:email", async (req, res) => {
   }
 });
 
+  app.post("/users", async (req, res) => {
+  const { email, displayName, photoURL, role } = req.body;
+  const existingUser = await db.collection("users").findOne({ email });
+
+  if (existingUser) {
+    return res.status(409).json({ message: "User already exists" });
+  }
+
+  const result = await db.collection("users").insertOne({ email, displayName, photoURL, role });
+  res.status(201).json({ success: true, insertedId: result.insertedId });
+});
 
 // Save user if not exists
 app.post("/api/users", async (req, res) => {
@@ -258,6 +297,17 @@ app.get("/api/stories/by-guide", async (req, res) => {
   }
 });
 
+// GET All Applications for Admin Panel
+app.get("/api/guide-applications", async (req, res) => {
+  try {
+    const applications = await applicationsCollection.find().toArray();
+    res.send(applications);
+  } catch (err) {
+    res.status(500).send({ message: "Failed to fetch applications", error: err.message });
+  }
+});
+
+
   // Submit a guide application
 app.post("/api/guide-applications", async (req, res) => {
   try {
@@ -272,6 +322,47 @@ app.post("/api/guide-applications", async (req, res) => {
     res.send({ success: true, message: "Application submitted", data: result });
   } catch (err) {
     res.status(500).send({ success: false, message: "Failed to submit application", error: err.message });
+  }
+});
+
+// Promote user to tourGuide + Delete Application
+
+app.patch("/api/guide-applications/accept/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+
+    // 1. Update user's role
+    const userUpdate = await usersCollection.updateOne(
+      { email },
+      { $set: { role: "tourGuide" } }
+    );
+
+    // 2. Delete the application
+    const deleteResult = await applicationsCollection.deleteOne({ email });
+
+    res.send({
+      success: true,
+      message: "User promoted to tourGuide and application removed",
+      updated: userUpdate.modifiedCount,
+      deleted: deleteResult.deletedCount,
+    });
+  } catch (err) {
+    res.status(500).send({ message: "Failed to accept application", error: err.message });
+  }
+});
+
+  app.delete("/api/guide-applications/reject/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+    const result = await applicationsCollection.deleteOne({ email });
+
+    if (result.deletedCount > 0) {
+      res.send({ success: true, message: "Application rejected and deleted" });
+    } else {
+      res.status(404).send({ success: false, message: "Application not found" });
+    }
+  } catch (err) {
+    res.status(500).send({ message: "Failed to reject application", error: err.message });
   }
 });
 
